@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      target: development
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=file:./dev.db
+      - PORT=3001
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ./data:/app/data
+    depends_on:
+      - setup
+    restart: unless-stopped
+
+  setup:
+    build:
+      context: .
+      target: build
+    command: >
+      sh -c "
+        npx prisma migrate dev --name init &&
+        npx prisma generate &&
+        npm run seed
+      "
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - DATABASE_URL=file:./dev.db
+
+  production:
+    build:
+      context: .
+      target: production
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=file:./prod.db
+    volumes:
+      - ./data:/app/data
+    restart: always
+    profiles:
+      - production
+
+volumes:
+  data:

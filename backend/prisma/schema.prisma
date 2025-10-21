@@ -1,0 +1,163 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Content {
+  id                String      @id @default(cuid())
+  contentId         String      @unique // On-chain content ID
+  ipfsHash          String      @unique
+  contentType       String      // TEXT, IMAGE, VIDEO, LINK
+  url               String?
+  title             String?
+  description       String?
+  submitterAddress  String
+  submissionFee     String      // Wei amount
+  submittedAt       DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  // Relationships
+  votingRound       VotingRound?
+  contentMetadata   ContentMetadata?
+  
+  @@map("contents")
+}
+
+model ContentMetadata {
+  id              String  @id @default(cuid())
+  contentId       String  @unique
+  originalUrl     String?
+  domain          String?
+  author          String?
+  publishedAt     DateTime?
+  extractedText   String?
+  thumbnailHash   String?
+  fileSize        Int?
+  mimeType        String?
+  
+  content         Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  
+  @@map("content_metadata")
+}
+
+model VotingRound {
+  id              String           @id @default(cuid())
+  roundId         String           @unique // On-chain round ID
+  contentId       String           @unique
+  status          String           @default("ACTIVE") // ACTIVE, FINALIZED, APPEALED, CANCELLED
+  quorumRequired  String           // Wei amount
+  quorumReached   String           @default("0") // Wei amount
+  startBlock      Int
+  endBlock        Int
+  createdAt       DateTime         @default(now())
+  finalizedAt     DateTime?
+  winningChoice   String?          // TRUE, FALSE, MISLEADING, SATIRE, OPINION
+  winningStake    String?          // Wei amount
+  reportHash      String?          // IPFS hash of final report
+  
+  // Relationships
+  content         Content          @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  votes           Vote[]
+  
+  @@map("voting_rounds")
+}
+
+model Vote {
+  id              String      @id @default(cuid())
+  voteId          String      @unique // On-chain vote ID
+  roundId         String
+  voterAddress    String
+  choice          String      // TRUE, FALSE, MISLEADING, SATIRE, OPINION
+  stakeAmount     String      // Wei amount
+  reportHash      String?     // IPFS hash of evidence report
+  votedAt         DateTime    @default(now())
+  isWinner        Boolean?    // Determined after round finalization
+  rewardClaimed   Boolean     @default(false)
+  slashAmount     String      @default("0") // Wei amount slashed
+  
+  // Relationships
+  votingRound     VotingRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  
+  @@unique([roundId, voterAddress])
+  @@map("votes")
+}
+
+model FactChecker {
+  id              String      @id @default(cuid())
+  address         String      @unique
+  sbtTokenId      String?     @unique // SBT token ID if minted
+  isVerified      Boolean     @default(false)
+  verifiedAt      DateTime?
+  totalStaked     String      @default("0") // Wei amount
+  totalVotes      Int         @default(0)
+  correctVotes    Int         @default(0)
+  accuracyScore   Float       @default(0.0) // 0.0 to 1.0
+  reputationScore Float       @default(0.0) // Calculated reputation
+  lastActiveAt    DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  @@map("fact_checkers")
+}
+
+model Appeal {
+  id              String         @id @default(cuid())
+  appealId        String         @unique // On-chain appeal ID
+  originalRoundId String
+  appealerAddress String
+  reason          String
+  stakeAmount     String         // Wei amount
+  status          String         @default("PENDING") // PENDING, APPROVED, REJECTED, RESOLVED
+  createdAt       DateTime       @default(now())
+  resolvedAt      DateTime?
+  outcome         String?        // Final outcome after appeal (TRUE, FALSE, etc.)
+  
+  @@map("appeals")
+}
+
+model RewardClaim {
+  id              String      @id @default(cuid())
+  claimId         String      @unique // On-chain claim ID
+  userAddress     String
+  roundId         String
+  rewardType      String      // VOTING_REWARD, SLASHING_PENALTY, PROTOCOL_FEE, APPEAL_REWARD
+  amount          String      // Wei amount
+  claimedAt       DateTime    @default(now())
+  transactionHash String
+  
+  @@map("reward_claims")
+}
+
+model BlockchainEvent {
+  id              String      @id @default(cuid())
+  eventType       String      // Event type enum as string
+  contractAddress String
+  blockNumber     Int
+  transactionHash String
+  logIndex        Int
+  eventData       String      // JSON stringified event data
+  processed       Boolean     @default(false)
+  processedAt     DateTime?
+  createdAt       DateTime    @default(now())
+  
+  @@unique([transactionHash, logIndex])
+  @@index([blockNumber])
+  @@index([processed])
+  @@map("blockchain_events")
+}
+
+model SystemMetrics {
+  id              String      @id @default(cuid())
+  metric          String      @unique
+  value           String
+  updatedAt       DateTime    @updatedAt
+  
+  @@map("system_metrics")
+}
